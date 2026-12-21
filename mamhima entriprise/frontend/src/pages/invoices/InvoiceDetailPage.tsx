@@ -27,7 +27,7 @@ import DownloadIcon from '@mui/icons-material/Download';
 import PrintIcon from '@mui/icons-material/Print';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink, useParams } from 'react-router-dom';
-import { cancelInvoice, deletePayment, fetchInvoicePdf, getInvoice } from '../../api/invoices';
+import { cancelInvoice, deletePayment, fetchInvoicePdf, fetchPaymentReceiptPdf, getInvoice } from '../../api/invoices';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import PageHeader from '../../components/common/PageHeader';
 import QueryError from '../../components/common/QueryError';
@@ -36,6 +36,7 @@ import InvoiceItemsReadonly from '../../components/invoice/InvoiceItemsReadonly'
 import InvoiceTotalsPanel from '../../components/invoice/InvoiceTotalsPanel';
 import PaymentDialog from '../../components/invoice/PaymentDialog';
 import PdfPreviewDialog from '../../components/invoice/PdfPreviewDialog';
+import PaymentReceiptPreviewDialog from '../../components/invoice/PaymentReceiptPreviewDialog';
 import { useAuth } from '../../context/AuthContext';
 import { useNotify } from '../../context/NotifyContext';
 import type { Party, Payment } from '../../types/api';
@@ -88,6 +89,8 @@ export default function InvoiceDetailPage() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [paymentToDelete, setPaymentToDelete] = useState<Payment | null>(null);
   const [pdfBusy, setPdfBusy] = useState<'download' | 'print' | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<{ id: number; label: string } | null>(null);
+  const [receiptBusy, setReceiptBusy] = useState<number | null>(null);
 
   const { data: invoice, isLoading, error, refetch } = useQuery({
     queryKey: ['invoices', 'detail', invoiceId],
@@ -139,6 +142,19 @@ export default function InvoiceDetailPage() {
       notifyError(err);
     } finally {
       setPdfBusy(null);
+    }
+  };
+
+  const runReceiptPdf = async (payment: Payment, action: 'download' | 'print') => {
+    setReceiptBusy(payment.id);
+    try {
+      const blob = await fetchPaymentReceiptPdf(payment.id);
+      if (action === 'download') saveBlob(blob, `Payment-Receipt-${invoice?.invoiceNumber}-${payment.paymentDate}.pdf`);
+      else printPdfBlob(blob);
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setReceiptBusy(null);
     }
   };
 
@@ -272,6 +288,7 @@ export default function InvoiceDetailPage() {
                   <TableCell align="right">Balance after (₹)</TableCell>
                   <TableCell>Remarks</TableCell>
                   <TableCell>Recorded by</TableCell>
+                  <TableCell align="right">Receipt actions</TableCell>
                   {canWrite && <TableCell align="right">Actions</TableCell>}
                 </TableRow>
               </TableHead>
@@ -285,6 +302,23 @@ export default function InvoiceDetailPage() {
                     <TableCell align="right">{formatAmount(p.balanceAfter)}</TableCell>
                     <TableCell>{p.remarks || '—'}</TableCell>
                     <TableCell>{p.createdBy || '—'}</TableCell>
+                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                      <Tooltip title="Preview payment receipt">
+                        <IconButton size="small" aria-label="Preview payment receipt" onClick={() => setReceiptPreview({ id: p.id, label: `Payment receipt ${formatAmount(p.amount)} - ${invoice.invoiceNumber}` })}>
+                          <PreviewIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      <Tooltip title="Download payment receipt">
+                        <IconButton size="small" aria-label="Download payment receipt" disabled={receiptBusy === p.id} onClick={() => void runReceiptPdf(p, 'download')}>
+                          <DownloadIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      <Tooltip title="Print payment receipt">
+                        <IconButton size="small" aria-label="Print payment receipt" disabled={receiptBusy === p.id} onClick={() => void runReceiptPdf(p, 'print')}>
+                          <PrintIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </TableCell>
                     {canWrite && (
                       <TableCell align="right">
                         <Tooltip title="Delete payment">
@@ -308,6 +342,7 @@ export default function InvoiceDetailPage() {
       </Card>
 
       <PdfPreviewDialog open={previewOpen} invoiceId={invoice.id} invoiceNumber={invoice.invoiceNumber} onClose={() => setPreviewOpen(false)} />
+      <PaymentReceiptPreviewDialog open={receiptPreview !== null} paymentId={receiptPreview?.id ?? null} receiptLabel={receiptPreview?.label ?? 'Payment receipt'} onClose={() => setReceiptPreview(null)} />
       <PaymentDialog open={paymentOpen} invoiceId={invoice.id} balance={invoice.balanceAmount} onClose={() => setPaymentOpen(false)} />
       <ConfirmDialog
         open={cancelOpen}

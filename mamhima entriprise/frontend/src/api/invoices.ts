@@ -35,6 +35,9 @@ export const cancelInvoice = async (id: number): Promise<Invoice> =>
 export const fetchInvoicePdf = async (id: number, copy: PdfCopy): Promise<Blob> =>
   pdfBlob(await fetchBlob(`/invoices/${id}/pdf`, { copy }));
 
+export const fetchPaymentReceiptPdf = async (paymentId: number): Promise<Blob> =>
+  pdfBlob(await fetchBlob(`/payments/${paymentId}/receipt/pdf`));
+
 export const recordPayment = async (invoiceId: number, body: PaymentRequest): Promise<Payment> =>
   (await api.post<Payment>(`/invoices/${invoiceId}/payments`, body)).data;
 
