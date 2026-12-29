@@ -13,4 +13,4 @@ $env:API_PROXY_TARGET = "http://localhost:$port"
 
 Set-Location (Join-Path $PSScriptRoot '..\frontend')
 if (-not (Test-Path node_modules)) { npm install }
-npm run dev -- --host 127.0.0.1
+npm.cmd run dev -- --host 127.0.0.1

@@ -159,12 +159,14 @@ public class ReportService {
     private ReportTable paymentRegister(Filter f) {
         List<Column> cols = List.of(col("paymentDate", "Payment Date", ColumnType.date), col("invoiceNumber", "Invoice No.", ColumnType.text),
             col("customer", "Customer", ColumnType.text), col("mode", "Mode", ColumnType.text), col("utr", "UTR No.", ColumnType.text),
-            col("cheque", "Cheque No.", ColumnType.text), col("amount", "Amount Received", ColumnType.money), col("remarks", "Remarks", ColumnType.text));
+            col("cheque", "Cheque No.", ColumnType.text), col("amount", "Amount Received", ColumnType.money), col("remarks", "Remarks", ColumnType.text),
+            col("_paymentId", "Payment ID", ColumnType.number));
         List<Map<String, Object>> rows = new ArrayList<>();
         for (Payment p : payments.findRegister(f.from(), f.to())) {
             if (f.customerId() != null && !f.customerId().equals(p.getInvoice().getCustomer().getId())) continue;
             rows.add(row("paymentDate", p.getPaymentDate(), "invoiceNumber", p.getInvoice().getInvoiceNumber(), "customer", p.getInvoice().getBillTo().getName(),
-                "mode", p.getMode().name(), "utr", p.getUtrNumber(), "cheque", p.getChequeNumber(), "amount", p.getAmount(), "remarks", p.getRemarks()));
+                "mode", p.getMode().name(), "utr", p.getUtrNumber(), "cheque", p.getChequeNumber(), "amount", p.getAmount(), "remarks", p.getRemarks(),
+                "_paymentId", p.getId()));
         }
         return table("Payment Register", cols, rows, "invoiceNumber", "amount");
     }

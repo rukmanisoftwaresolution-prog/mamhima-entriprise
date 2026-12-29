@@ -116,6 +116,24 @@ class BillingFlowIntegrationTest {
 
     private JsonNode createInvoice(String token, ObjectNode body) throws Exception { return call(post("/api/invoices"), token, body, 201); }
 
+    private byte[] receiptPdf(String token, long paymentId, int expected) throws Exception {
+        MvcResult r = mvc.perform(auth(get("/api/payments/" + paymentId + "/receipt/pdf"), token))
+            .andExpect(status().is(expected))
+            .andReturn();
+        byte[] pdf = r.getResponse().getContentAsByteArray();
+        if (expected == 200) {
+            assertThat(pdf).startsWith("%PDF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            assertThat(pdf.length).isGreaterThan(100);
+        }
+        return pdf;
+    }
+
+    private String pdfText(byte[] pdf) throws Exception {
+        try (PDDocument document = PDDocument.load(pdf)) {
+            return new PDFTextStripper().getText(document);
+        }
+    }
+
     private ObjectNode payment(String date, String amount, String mode, String utr, String cheque) {
         ObjectNode p = json.createObjectNode();
         p.put("paymentDate", date).put("amount", new BigDecimal(amount)).put("mode", mode);
@@ -237,6 +255,22 @@ class BillingFlowIntegrationTest {
 
         JsonNode second = call(post("/api/invoices/" + id + "/payments"), acc, payment("2026-05-12", "37775", "CHEQUE", null, "000123"), 201);
         assertThat(second.get("balanceAfter").decimalValue()).isEqualByComparingTo("0");
+        byte[] firstReceipt = receiptPdf(admin(), first.get("id").asLong(), 200);
+        byte[] repeatedFirstReceipt = receiptPdf(accountant(), first.get("id").asLong(), 200);
+        byte[] secondReceipt = receiptPdf(viewer(), second.get("id").asLong(), 200);
+        String firstText = pdfText(firstReceipt);
+        String repeatedText = pdfText(repeatedFirstReceipt);
+        String secondText = pdfText(secondReceipt);
+        assertThat(firstText).contains("PAYMENT RECEIPT", inv.get("invoiceNumber").asText(), "UTR123456", "37,775.00");
+        assertThat(secondText).contains("000123", "0.00");
+        assertThat(repeatedText).contains("PAYMENT RECEIPT");
+        assertThat(repeatedText.substring(repeatedText.indexOf("RCPT-"), repeatedText.indexOf("RCPT-") + 100))
+            .isEqualTo(firstText.substring(firstText.indexOf("RCPT-"), firstText.indexOf("RCPT-") + 100));
+        mvc.perform(get("/api/payments/" + first.get("id").asLong() + "/receipt/pdf"))
+            .andExpect(status().isUnauthorized());
+        call(get("/api/payments/999999999/receipt/pdf"), admin(), null, 404);
+        JsonNode receiptAudit = call(get("/api/audit-logs").param("q", "PAYMENT_RECEIPT_PDF"), admin(), null, 200);
+        assertThat(receiptAudit.get("totalElements").asLong()).isGreaterThan(0);
         JsonNode paid = call(get("/api/invoices/" + id), acc, null, 200);
         assertThat(paid.get("status").asText()).isEqualTo("PAID");
         assertThat(paid.get("payments")).hasSize(2);
